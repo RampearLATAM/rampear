@@ -71,7 +71,7 @@ pesos to the bank account the page shows.
 **Cobrar** on a plan that is due
 ([`src/pages/admin/ventas-automaticas.astro#L181`](../src/pages/admin/ventas-automaticas.astro#L181)).
 
-**Called from.** [`src/scripts/auto-sell-admin.ts#L81`](../src/scripts/auto-sell-admin.ts#L81).
+**Called from.** [`src/scripts/auto-sell-admin.ts#L83`](../src/scripts/auto-sell-admin.ts#L83).
 
 ### 4. `set_treasury(treasury)`
 
@@ -81,7 +81,7 @@ can sign it.
 **Where.** Operator screen **Ventas automáticas**, card "Tesorería", button **Guardar en el contrato**
 ([`src/pages/admin/ventas-automaticas.astro#L122`](../src/pages/admin/ventas-automaticas.astro#L122)).
 
-**Called from.** [`src/scripts/auto-sell-admin.ts#L102`](../src/scripts/auto-sell-admin.ts#L102).
+**Called from.** [`src/scripts/auto-sell-admin.ts#L104`](../src/scripts/auto-sell-admin.ts#L104).
 
 ### 5. `cancel(plan_id)`
 
