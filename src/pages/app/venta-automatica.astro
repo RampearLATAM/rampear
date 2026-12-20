@@ -9,6 +9,7 @@ import { maskAccount } from '@/server/domain/argentina';
 import { UserError, userMessage } from '@/server/domain/errors';
 import { resolveArsPayout } from '@/server/domain/payouts';
 import { proofChallenge, verifyProof } from '@/server/domain/stellar-proof';
+import { env } from '@/server/env';
 import { field, json } from '@/server/http';
 import { autoSellTarget, readPlan } from '@/server/integrations/auto-sell';
 import { findAutoSell, listUserAutoSells, recordAutoSell } from '@/server/repos/auto-sell';
@@ -29,6 +30,8 @@ const ready = canOperate(user);
 const target = autoSellTarget();
 
 const payoutLabel = (p: { alias: string | null; cbu: string }) => p.alias ?? maskAccount(p.cbu);
+// The ownership challenge names this site, as SEP-10 does, so a wallet that shows it shows who asks.
+const domain = new URL(env.APP_URL).host;
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
@@ -45,7 +48,7 @@ if (Astro.request.method === 'POST') {
     if (action === 'challenge') {
       const owner = field(form, 'owner');
       if (!isStellarAccountId(owner)) return json({ error: 'Esa no es una cuenta de Stellar válida.' }, 400);
-      return json({ xdr: proofChallenge(user.id, owner, target.network) });
+      return json({ xdr: proofChallenge(user.id, owner, target.network, domain) });
     }
     if (action === 'record') {
       const planId = Number(field(form, 'planId'));
@@ -54,7 +57,7 @@ if (Astro.request.method === 'POST') {
       if (!Number.isSafeInteger(planId) || planId < 0 || !isStellarAccountId(owner) || !/^[0-9a-f]{64}$/.test(tx)) {
         return json({ error: 'Datos de la venta automática inválidos.' }, 400);
       }
-      if (!verifyProof(user.id, owner, field(form, 'proof'), target.network)) {
+      if (!(await verifyProof(user.id, owner, field(form, 'proof'), target.network, domain))) {
         return json({ error: 'No pudimos comprobar que esa cuenta de Stellar es tuya. Volvé a conectar tu wallet.' }, 403);
       }
       const plan = await readPlan(planId);

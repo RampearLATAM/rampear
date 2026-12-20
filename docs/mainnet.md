@@ -42,7 +42,7 @@ plan's total until ledger `approval_until`. It returns the plan id. Each custome
 
 **Where.** Screen **Venta automática** (`/app/venta-automatica`), form "Activar venta automática",
 button **Activar y firmar**
-([`src/pages/app/venta-automatica.astro#L141`](../src/pages/app/venta-automatica.astro#L141)).
+([`src/pages/app/venta-automatica.astro#L144`](../src/pages/app/venta-automatica.astro#L144)).
 
 **Called from.** [`src/scripts/auto-sell.ts#L138-L148`](../src/scripts/auto-sell.ts#L138-L148).
 Before the customer signs, the server checks that the bank account is in their name. The wallet
@@ -56,7 +56,7 @@ sells remaining). A Stellar approval lasts about six months at most. Only the pl
 it.
 
 **Where.** Screen **Venta automática**, card "Tu venta automática", button **Renovar autorización**
-([`src/pages/app/venta-automatica.astro#L131`](../src/pages/app/venta-automatica.astro#L131)).
+([`src/pages/app/venta-automatica.astro#L134`](../src/pages/app/venta-automatica.astro#L134)).
 
 **Called from.** [`src/scripts/auto-sell.ts#L167`](../src/scripts/auto-sell.ts#L167).
 
@@ -90,7 +90,7 @@ the plan's owner can sign it, at any time.
 
 **Where.** Screen **Venta automática**, card "Tu venta automática", button **Cancelar venta
 automática**
-([`src/pages/app/venta-automatica.astro#L132`](../src/pages/app/venta-automatica.astro#L132)).
+([`src/pages/app/venta-automatica.astro#L135`](../src/pages/app/venta-automatica.astro#L135)).
 
 **Called from.** [`src/scripts/auto-sell.ts#L181`](../src/scripts/auto-sell.ts#L181).
 
