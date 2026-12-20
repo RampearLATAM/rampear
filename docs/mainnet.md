@@ -98,13 +98,20 @@ automática**
 
 One mainnet transaction per function, each sent from the frontend.
 
-| Function | Screen | Transaction |
-|---|---|---|
-| `create_plan` | Venta automática | pending |
-| `renew` | Venta automática | pending |
-| `collect` | Ventas automáticas (operator) | pending |
-| `set_treasury` | Ventas automáticas (operator) | pending |
-| `cancel` | Venta automática | pending |
+| Function | Screen | Signed by | Transaction |
+|---|---|---|---|
+| `create_plan` | Venta automática | customer | [`efc68167…47270ec7`](https://stellar.expert/explorer/public/tx/efc68167ac9bfd52ecf579d970c9c675bea44e867a4774c8e3fa349747270ec7) |
+| `renew` | Venta automática | customer | [`ebfbb813…d8da50f4`](https://stellar.expert/explorer/public/tx/ebfbb8136605f026906219f4a6e86db1d8ee7650efd04602e6cf6fd6d8da50f4) |
+| `collect` | Ventas automáticas (operator) | admin | [`1f8aa262…c81d6f90`](https://stellar.expert/explorer/public/tx/1f8aa262995a3deca921f1656bea0a0f1cd8ffa652c6bd2c11df7282c81d6f90) |
+| `set_treasury` | Ventas automáticas (operator) | admin | [`d13141fa…12259109`](https://stellar.expert/explorer/public/tx/d13141fa7b2e0cbacca345a4d080527cb2e707c36a9c98d44db68bc712259109) |
+| `cancel` | Venta automática | customer | [`14d04ef3…d583bab4`](https://stellar.expert/explorer/public/tx/14d04ef388fab0b95d66f20d166491fd70e34e066594a7b08fd7d576d583bab4) |
+
+All five ran on plan `0`, owned by the customer account
+[`GCKX3ITO…64MGLGRK`](https://stellar.expert/explorer/public/account/GCKX3ITOKX4YE5GDYSJML43CVLDI5G5X57NAZARJ5FHDRW5B64MGLGRK),
+with 0.0000001 USDC a day for 2 sales: `create_plan` returned plan `0`, `collect` moved one period
+(returned `1`, in stroops) into the treasury, `set_treasury` kept the treasury at the admin account
+[`GAHJ6CQ7…JVVWY6NE`](https://stellar.expert/explorer/public/account/GAHJ6CQ7CE5NPXCYV427EW4QUBTFCTNU32FISFP2ZE4HPTQLJVVWY6NE),
+and `cancel` closed the plan with its remaining sale.
 
 ## Trying it on testnet
 
