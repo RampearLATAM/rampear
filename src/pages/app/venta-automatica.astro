@@ -8,9 +8,10 @@ import { allow } from '@/server/auth';
 import { maskAccount } from '@/server/domain/argentina';
 import { UserError, userMessage } from '@/server/domain/errors';
 import { resolveArsPayout } from '@/server/domain/payouts';
+import { proofChallenge, verifyProof } from '@/server/domain/stellar-proof';
 import { field, json } from '@/server/http';
 import { autoSellTarget, readPlan } from '@/server/integrations/auto-sell';
-import { listUserAutoSells, recordAutoSell } from '@/server/repos/auto-sell';
+import { findAutoSell, listUserAutoSells, recordAutoSell } from '@/server/repos/auto-sell';
 import { audit } from '@/server/repos/payments';
 import { canOperate } from '@/server/repos/users';
 
@@ -19,7 +20,9 @@ export const prerender = false;
 /*
  * The customer's automatic sell. The page's script signs create_plan, renew and cancel in the
  * customer's own Stellar wallet; this server only checks the bank account the pesos go to and
- * records which customer a plan belongs to (the plan itself lives in the contract).
+ * records which customer a plan belongs to (the plan itself lives in the contract). A plan is
+ * recorded only with a signed proof that this user controls the plan's owner account, so nobody
+ * can claim another account's plan and have its pesos paid to them.
  */
 const user = Astro.locals.user!;
 const ready = canOperate(user);
@@ -38,6 +41,12 @@ if (Astro.request.method === 'POST') {
       const payout = await resolveArsPayout(user, field(form, 'payout'));
       return json({ label: payoutLabel(payout), holder: payout.holder });
     }
+    // The wallet signs this to prove it is the customer's; it is never sent to the network.
+    if (action === 'challenge') {
+      const owner = field(form, 'owner');
+      if (!isStellarAccountId(owner)) return json({ error: 'Esa no es una cuenta de Stellar válida.' }, 400);
+      return json({ xdr: proofChallenge(user.id, owner, target.network) });
+    }
     if (action === 'record') {
       const planId = Number(field(form, 'planId'));
       const owner = field(form, 'owner');
@@ -45,8 +54,13 @@ if (Astro.request.method === 'POST') {
       if (!Number.isSafeInteger(planId) || planId < 0 || !isStellarAccountId(owner) || !/^[0-9a-f]{64}$/.test(tx)) {
         return json({ error: 'Datos de la venta automática inválidos.' }, 400);
       }
+      if (!verifyProof(user.id, owner, field(form, 'proof'), target.network)) {
+        return json({ error: 'No pudimos comprobar que esa cuenta de Stellar es tuya. Volvé a conectar tu wallet.' }, 403);
+      }
       const plan = await readPlan(planId);
       if (plan.owner !== owner) return json({ error: 'Esa venta automática es de otra cuenta de Stellar.' }, 400);
+      const known = findAutoSell(planId);
+      if (known && known.userId !== user.id) return json({ error: 'Esa venta automática ya está registrada en otra cuenta.' }, 409);
       const payout = await resolveArsPayout(user, field(form, 'payout'));
       recordAutoSell({ planId, userId: user.id, owner, payoutCbu: payout.cbu, payoutAlias: payout.alias, payoutHolder: payout.holder, payoutTaxId: payout.taxId, createdTx: tx });
       audit(user.id, 'auto_sell.created', String(planId), { owner, tx });

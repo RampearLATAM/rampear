@@ -6,8 +6,10 @@ import { stellarWalletPicker, type ConnectedWallet } from '@/scripts/stellar-wal
  *   create_plan: the plan plus the USDC approval for its total, in one signature;
  *   renew:       the approval again, for what is left;
  *   cancel:      ends the plan and revokes the approval.
- * plan_of and plan are read by simulation to show the plan. The server checks the bank account
- * before create_plan is signed and records the plan once the ledger has it.
+ * plan_of and plan are read by simulation to show the plan. Before create_plan the server checks
+ * the bank account and the wallet signs a challenge that is never sent to the network (proof that
+ * the account is the customer's); the server records the plan with that proof once the ledger has
+ * it.
  */
 
 const root = document.querySelector<HTMLElement>('[data-auto-sell]');
@@ -125,6 +127,10 @@ function setUp(root: HTMLElement): void {
       say('Revisando tu cuenta bancaria…');
       const checked = await post({ action: 'payout', payout });
       if (checked.error) return say(checked.error, 'error');
+      const challenge = await post({ action: 'challenge', owner: owner.address });
+      if (challenge.error || !challenge.xdr) return say(challenge.error ?? 'No pudimos conectar con Rampear. Probá de nuevo.', 'error');
+      say(`Firmá en ${owner.name} para confirmar que la cuenta es tuya. No es una transacción: no se envía a Stellar.`);
+      const proof = await owner.sign(challenge.xdr);
 
       const { arg, invokeContract, latestLedger } = await soroban();
       const until = approvalUntil(await latestLedger(target.rpcUrl), period.seconds, count);
@@ -141,7 +147,7 @@ function setUp(root: HTMLElement): void {
         },
       );
       const planId = String(done.returnValue);
-      const recorded = await post({ action: 'record', planId, owner: owner.address, tx: done.hash, payout });
+      const recorded = await post({ action: 'record', planId, owner: owner.address, tx: done.hash, payout, proof });
       if (!recorded.error) payouts[planId] = recorded.label ?? payout;
       showTx(done.hash);
       await refresh();
@@ -179,12 +185,12 @@ function setUp(root: HTMLElement): void {
     });
   });
 
-  async function post(fields: Record<string, string>): Promise<{ error?: string; label?: string }> {
+  async function post(fields: Record<string, string>): Promise<{ error?: string; label?: string; xdr?: string }> {
     const body = new FormData();
     for (const [key, value] of Object.entries(fields)) body.set(key, value);
     try {
       const response = await fetch(location.pathname, { method: 'POST', body, headers: { accept: 'application/json' } });
-      return (await response.json()) as { error?: string; label?: string };
+      return (await response.json()) as { error?: string; label?: string; xdr?: string };
     } catch {
       return { error: 'No pudimos conectar con Rampear. Probá de nuevo.' };
     }
