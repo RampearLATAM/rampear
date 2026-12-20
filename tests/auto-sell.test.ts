@@ -72,6 +72,9 @@ describe('contract errors', () => {
     expect(contractErrorMessage(new Error('HostError: Error(Contract, #8)'))).toMatch(/Todavía no es la fecha/);
     expect(contractErrorMessage(new Error('User declined access'))).toMatch(/rechazada/);
     expect(contractErrorMessage(new Error('something else'))).toMatch(/Stellar no aceptó/);
+    expect(contractErrorMessage(new Error('The network refused the transaction (txInsufficientBalance)'))).toMatch(/XLM libres/);
+    expect(contractErrorMessage(new Error('The network refused the transaction (txBadAuth)'))).toMatch(/mainnet/);
+    expect(contractErrorMessage(new Error('The network refused the transaction (txTooLate)'))).toMatch(/tardó/);
   });
 
   it('links mainnet by default and testnet when asked', () => {
