@@ -120,6 +120,7 @@ export function contractErrorMessage(error: unknown): string {
     return 'Tu cuenta no tiene XLM libres para la comisión de la red. Stellar reserva 0,5 XLM por cada activo de la cuenta: cargale al menos 1 XLM y volvé a intentar.';
   }
   if (/txBadAuth|txBadAuthExtra/.test(text)) return 'La firma no corresponde a esta cuenta o a esta red. Revisá que tu wallet esté en Stellar mainnet y en esta cuenta.';
+  if (/ended as NOT_FOUND/.test(text)) return 'Stellar no incluyó la transacción a tiempo (la red estaba congestionada). No se movió nada: probá de nuevo.';
   if (/txTooLate|txBadSeq/.test(text)) return 'La firma tardó demasiado o la cuenta cambió en el medio. Probá de nuevo.';
   if (/resulting balance is not within the allowed range|balance is not sufficient|insufficient/i.test(text)) {
     return 'La cuenta no tiene USDC suficientes para esta venta.';

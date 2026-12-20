@@ -45,8 +45,8 @@ function server(rpcUrl: string): rpc.Server {
   return found;
 }
 
-function call(source: Account, target: ContractTarget, method: string, args: xdr.ScVal[]) {
-  return new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: PASSPHRASES[target.network] })
+function call(source: Account, target: ContractTarget, method: string, args: xdr.ScVal[], fee: string = BASE_FEE) {
+  return new TransactionBuilder(source, { fee, networkPassphrase: PASSPHRASES[target.network] })
     .addOperation(new Contract(target.contractId).call(method, ...args))
     .setTimeout(300)
     .build();
@@ -82,8 +82,8 @@ export async function invokeContract(
   onSent?: (hash: string) => void,
 ): Promise<Invoked> {
   const rpcServer = server(target.rpcUrl);
-  const account = await rpcServer.getAccount(source);
-  const prepared = await rpcServer.prepareTransaction(call(account, target, method, args));
+  const [account, fee] = await Promise.all([rpcServer.getAccount(source), currentInclusionFee(rpcServer)]);
+  const prepared = await rpcServer.prepareTransaction(call(account, target, method, args, fee));
   const signed = TransactionBuilder.fromXdr(await sign(prepared.toXdr()), PASSPHRASES[target.network]);
   const sent = await rpcServer.sendTransaction(signed);
   if (sent.status === 'ERROR' || sent.status === 'TRY_AGAIN_LATER') {
@@ -96,4 +96,26 @@ export async function invokeContract(
     throw new Error(`Transaction ${sent.hash} ended as ${done.status}`);
   }
   return { hash: sent.hash, returnValue: done.returnValue ? scValToNative(done.returnValue) : undefined };
+}
+
+/** The most an inclusion fee may reach, in stroops (0.01 XLM). */
+const MAX_INCLUSION_FEE = 100_000;
+
+/**
+ * The inclusion fee to offer, in stroops: twice what 99% of recent Soroban transactions paid, never
+ * below the network minimum nor above MAX_INCLUSION_FEE. When the network is busy, a transaction
+ * offering the minimum is left out of the ledger and dropped, and the RPC never reports it.
+ */
+export function inclusionFeeFrom(p99: string | undefined): string {
+  const paid = Number(p99);
+  const offer = Number.isFinite(paid) ? paid * 2 : 0;
+  return String(Math.min(Math.max(Number(BASE_FEE), offer), MAX_INCLUSION_FEE));
+}
+
+async function currentInclusionFee(rpcServer: rpc.Server): Promise<string> {
+  try {
+    return inclusionFeeFrom((await rpcServer.getFeeStats()).sorobanInclusionFee.p99);
+  } catch {
+    return BASE_FEE;
+  }
 }

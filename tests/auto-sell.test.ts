@@ -75,6 +75,7 @@ describe('contract errors', () => {
     expect(contractErrorMessage(new Error('The network refused the transaction (txInsufficientBalance)'))).toMatch(/XLM libres/);
     expect(contractErrorMessage(new Error('The network refused the transaction (txBadAuth)'))).toMatch(/mainnet/);
     expect(contractErrorMessage(new Error('The network refused the transaction (txTooLate)'))).toMatch(/tardó/);
+    expect(contractErrorMessage(new Error('Transaction abc ended as NOT_FOUND'))).toMatch(/no incluyó/);
   });
 
   it('links mainnet by default and testnet when asked', () => {
