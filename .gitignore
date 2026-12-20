@@ -8,5 +8,9 @@ data
 !.env.example
 .taste-skill
 
+# Rust build output of the Soroban contracts
+contracts/*/target/
+contracts/*/test_snapshots/
+
 # Local only: archived designs, tools that need Blender or Python, operator notes
 .private/
