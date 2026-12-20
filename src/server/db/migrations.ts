@@ -246,6 +246,23 @@ const MIGRATIONS: string[] = [
   );
   CREATE UNIQUE INDEX wallet_addresses_address ON wallet_addresses(family, address);
   `,
+  // Automatic sells: a plan the customer created in the Stellar contract (contracts/auto-sell), the
+  // Stellar account that owns it and the bank account its pesos go to. The plan's state (amount,
+  // next collection, remaining) is always read from the contract, never copied here.
+  `
+  CREATE TABLE auto_sell_plans (
+    plan_id INTEGER PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    owner TEXT NOT NULL,
+    payout_cbu TEXT NOT NULL,
+    payout_alias TEXT,
+    payout_holder TEXT NOT NULL,
+    payout_tax_id TEXT NOT NULL,
+    created_tx TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX auto_sell_plans_user ON auto_sell_plans(user_id);
+  `,
 ];
 
 export function migrate(db: DatabaseSync): void {

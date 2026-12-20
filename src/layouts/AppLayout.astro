@@ -6,6 +6,7 @@ import '@fontsource-variable/geist-mono';
 import AuthArt from '@/components/app/AuthArt.astro';
 import Logo from '@/components/app/Logo.astro';
 import { demoCounts } from '@/server/domain/demo';
+import { env } from '@/server/env';
 
 interface Props {
   title: string;
@@ -22,6 +23,7 @@ const appLinks = [
   { href: '/app', label: 'Inicio' },
   { href: '/app/comprar', label: 'Comprar' },
   { href: '/app/vender', label: 'Vender' },
+  ...(env.autoSellEnabled ? [{ href: '/app/venta-automatica', label: 'Venta automática' }] : []),
   { href: '/app/operaciones', label: 'Operaciones' },
   { href: '/app/billeteras', label: 'Billeteras' },
   { href: '/app/api', label: 'API' },
@@ -31,6 +33,7 @@ const adminLinks = [
   { href: '/admin/operaciones', label: 'Operaciones' },
   { href: '/admin/usuarios', label: 'Usuarios' },
   { href: '/admin/pagos', label: 'Pagos' },
+  ...(env.autoSellEnabled ? [{ href: '/admin/ventas-automaticas', label: 'Ventas automáticas' }] : []),
   { href: '/admin/ganancias', label: 'Ganancias' },
   { href: '/admin/ajustes', label: 'Ajustes' },
   { href: '/admin/webhooks', label: 'Webhooks' },

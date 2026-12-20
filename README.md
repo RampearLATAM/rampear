@@ -174,6 +174,7 @@ configured switches its feature off, and the operator overview lists what is mis
 | Tron full node | `TRON_API_URL`, `TRON_API_KEY`, `TRON_API_KEY_HEADER` | The treasury's USDT cannot be read or sent |
 | Cosmos Pay gateway (swaps) | `COSMOS_GATEWAY_URL`, `COSMOS_PAY_API_KEY` | No Stellar or other network: only USDT on Tron |
 | Cosmos Pay Auth (accounts) | `COSMOS_WALLET_APP_ID`, `COSMOS_WALLET_API_URL` | Rampear's own email-and-password accounts |
+| Soroban RPC + automatic sells contract | `STELLAR_RPC_URL`, `AUTO_SELL_CONTRACT_ID`, `STELLAR_NETWORK` | No automatic sells pages |
 
 `FIAT_RAIL_NAME` and `KYC_PROVIDER_NAME` are only what the operator panel calls them.
 
@@ -404,7 +405,12 @@ stellar contract optimize --wasm target/wasm32v1-none/release/rampear_auto_sell.
   --wasm-out target/rampear_auto_sell.optimized.wasm          # the build deployed on mainnet
 ```
 
-The app and the worker do not use it yet: plans are created and collected from the Stellar CLI.
+The app calls it from the browser, signed by the person's own Stellar wallet (Cosmos Pay's web
+client finds it): customers create, renew and cancel their plan on **Venta automática**
+(`/app/venta-automatica`), and the operator collects and sets the treasury on **Ventas
+automáticas** (`/admin/ventas-automaticas`). [`docs/mainnet.md`](docs/mainnet.md) lists each
+function, the screen and the line that calls it, and its mainnet transaction. The worker does not
+collect on its own yet.
 
 ## Operator panel
 
@@ -417,6 +423,7 @@ confirmed, and see `/admin`:
 | **Usuarios** | Approve or reject people and businesses, with the identity provider's result (status, whether the document matches and what it says) and a button to ask again; filter by type |
 | **Operaciones** | Every order, with actions: mark paid, retry, complete manually, cancel, simulate (dry-run only) |
 | **Pagos** | Incoming transfers that matched no order: assign to an order or ignore |
+| **Ventas automáticas** | Customers' automatic sells read from the contract; collect a due one with the contract admin's wallet, then pay the pesos to the account shown; set the treasury |
 | **Ganancias** | Unsettled margin, today's split (OTC desk fees, margin) and settlements in USDT or pesos |
 | **Ajustes** | Live prices with a worked example, fees and margin, where earnings are paid, limits (people and businesses), expiry, pause. Bolivia keeps manual prices |
 | **Webhooks** | Every fiat rail delivery, stored raw, and identity deliveries (envelope only) |
