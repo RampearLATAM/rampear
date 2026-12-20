@@ -1,5 +1,5 @@
 import { Assets, HORIZON_URLS, WebClient } from '@cosmosapp/pay_sdk/web';
-import { formatStellarAmount, summarizeAccount, type StellarAccountSummary } from '@/lib/stellar-account';
+import { formatStellarAmount, readStellarAccount, type StellarAccountSummary } from '@/lib/stellar-account';
 
 /*
  * "Conectar wallet de Stellar" on the authorized wallets page. Cosmos Pay's web client finds the
@@ -83,7 +83,7 @@ function setUp(root: HTMLElement): void {
 
     let summary: StellarAccountSummary;
     try {
-      summary = await readAccount(connected);
+      summary = await readStellarAccount(HORIZON_URLS.public, connected, Assets.USDC);
     } catch {
       balance.textContent = 'No pudimos leer el saldo ahora.';
       say(alreadyAuthorized ? 'Esta wallet ya está autorizada.' : 'La cargamos abajo: poné un nombre y autorizala.');
@@ -104,13 +104,6 @@ function setUp(root: HTMLElement): void {
     if (addressInput) addressInput.value = connected;
     if (label && !label.value.trim()) label.value = name;
   }
-}
-
-async function readAccount(accountId: string): Promise<StellarAccountSummary> {
-  const response = await fetch(`${HORIZON_URLS.public}/accounts/${accountId}`);
-  if (response.status === 404) return summarizeAccount(null, Assets.USDC);
-  if (!response.ok) throw new Error(`Horizon answered ${response.status}`);
-  return summarizeAccount(await response.json(), Assets.USDC);
 }
 
 function describeBalance(summary: StellarAccountSummary): string {

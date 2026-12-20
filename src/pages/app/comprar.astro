@@ -115,6 +115,7 @@ const price = currency === 'ARS' ? ((await arsPrices(settings).catch(() => null)
                   {wallets.length ? 'Elegí una de tus billeteras autorizadas o pegá otra: queda autorizada.' : 'La dirección que uses queda en tus billeteras autorizadas.'} <a href="/app/billeteras">Ver billeteras</a>
                 </small>
               </label>
+              <div class="ap-alert" role="status" aria-live="polite" data-stellar-receive hidden></div>
               <div class="ap-quote" data-quote hidden>
                 <span class="muted" data-quote-label data-fiat="Recibís aproximadamente" data-usdt="Pagás">Recibís aproximadamente</span>
                 <span class="ap-quote__main" data-quote-main />

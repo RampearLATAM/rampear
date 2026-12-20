@@ -28,7 +28,7 @@ const popular = routed.slice(0, 12);
       popular.length > 0 && (
         <optgroup label="Más usadas">
           {popular.map((c) => (
-            <option value={assetKey(c)} data-chain={c.chainName} data-chain-key={c.chain} selected={selected === assetKey(c)}>
+            <option value={assetKey(c)} data-chain={c.chainName} data-chain-key={c.chain} data-symbol={c.symbol} data-ref={c.ref} selected={selected === assetKey(c)}>
               {c.symbol} · {c.chainName}
             </option>
           ))}
@@ -39,7 +39,7 @@ const popular = routed.slice(0, 12);
       [...groups.entries()].map(([chain, list]) => (
         <optgroup label={chain}>
           {list.map((c) => (
-            <option value={assetKey(c)} data-chain={c.chainName} data-chain-key={c.chain}>
+            <option value={assetKey(c)} data-chain={c.chainName} data-chain-key={c.chain} data-symbol={c.symbol} data-ref={c.ref}>
               {c.symbol} · {c.chainName}
             </option>
           ))}
