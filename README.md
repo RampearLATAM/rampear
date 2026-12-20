@@ -374,6 +374,38 @@ Nothing is seeded. **Datos demo** at the bottom of `/admin` loads five demo cust
 and payments, and clears them again; it is refused in live mode. Demo rows carry `demo = 1`: real
 transfers and deposits never match them, and they are left out of earnings and settlements.
 
+## Automatic sells contract
+
+`contracts/auto-sell` is a Soroban contract for automatic sells. A customer lets Rampear take a
+fixed amount of USDC from their own Stellar account once per period, up to a number of times, and
+Rampear pays the pesos to their bank account each time.
+
+- **The customer signs once.** `create_plan(owner, amount, period, first_at, count, approval_until)`
+  records the plan and approves the contract on the token for the plan's total, in the same
+  signature. The USDC stays in the customer's account until each collection.
+- **Rampear collects when it is due.** `collect(plan_id)` can only be signed by Rampear's admin key.
+  It moves `amount` into Rampear's treasury, never before the period is due, never twice in a
+  period (missed periods are not made up) and never more times than agreed.
+- **The customer stays in control.** `cancel(plan_id)` ends the plan and revokes the approval.
+  `renew(plan_id, approval_until)` approves what is left again, since a Stellar approval lasts
+  about six months at most.
+- **The rules are fixed.** One plan per customer, a period of 1 to 366 days, up to 120 collections,
+  and no upgrade entry point.
+
+| Network | Contract | Token |
+|---|---|---|
+| Stellar mainnet | [`CAHYEZOD…TQF4D`](https://stellar.expert/explorer/public/contract/CAHYEZODU43MSNXDU3DQKDPE54VXW7MFP7TKU7DPVFNKF7Q5LXXTQF4D) | USDC |
+| Stellar testnet | [`CBUK5V62…CTRNW`](https://stellar.expert/explorer/testnet/contract/CBUK5V62JYKIVUB3LCZQU32SADIVNVRUCVL2P2CQX4GUAMI77ISCTRNW) | testnet USDC |
+
+```sh
+cargo test --manifest-path contracts/auto-sell/Cargo.toml   # 14 tests, also run by CI
+cd contracts/auto-sell && stellar contract build             # target/wasm32v1-none/release/rampear_auto_sell.wasm
+stellar contract optimize --wasm target/wasm32v1-none/release/rampear_auto_sell.wasm \
+  --wasm-out target/rampear_auto_sell.optimized.wasm          # the build deployed on mainnet
+```
+
+The app and the worker do not use it yet: plans are created and collected from the Stellar CLI.
+
 ## Operator panel
 
 Users listed in `ADMIN_EMAILS` get the admin role when they sign up or sign in with that email
@@ -408,6 +440,7 @@ src/
 ├── layouts/
 └── scripts/              client scripts
 tests/                    vitest; Tron addresses and signatures cross-checked against TronWeb (dev only)
+contracts/auto-sell/      Soroban contract for automatic sells (Rust), with its own tests
 ```
 
 Imports use the `@/` alias (`tsconfig.json` and `vitest.config.ts`).
