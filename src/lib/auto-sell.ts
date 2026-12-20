@@ -115,6 +115,12 @@ export function contractErrorMessage(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
   const code = /Error\(Contract, #(\d+)\)/.exec(text)?.[1];
   if (code && CONTRACT_ERRORS[Number(code)]) return CONTRACT_ERRORS[Number(code)]!;
+  // Refused when sent (soroban.ts puts the result code in the message).
+  if (/txInsufficientBalance/.test(text)) {
+    return 'Tu cuenta no tiene XLM libres para la comisión de la red. Stellar reserva 0,5 XLM por cada activo de la cuenta: cargale al menos 1 XLM y volvé a intentar.';
+  }
+  if (/txBadAuth|txBadAuthExtra/.test(text)) return 'La firma no corresponde a esta cuenta o a esta red. Revisá que tu wallet esté en Stellar mainnet y en esta cuenta.';
+  if (/txTooLate|txBadSeq/.test(text)) return 'La firma tardó demasiado o la cuenta cambió en el medio. Probá de nuevo.';
   if (/resulting balance is not within the allowed range|balance is not sufficient|insufficient/i.test(text)) {
     return 'La cuenta no tiene USDC suficientes para esta venta.';
   }

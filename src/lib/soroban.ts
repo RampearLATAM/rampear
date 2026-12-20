@@ -87,7 +87,8 @@ export async function invokeContract(
   const signed = TransactionBuilder.fromXdr(await sign(prepared.toXdr()), PASSPHRASES[target.network]);
   const sent = await rpcServer.sendTransaction(signed);
   if (sent.status === 'ERROR' || sent.status === 'TRY_AGAIN_LATER') {
-    throw new Error(`The network refused the transaction (${sent.status})`);
+    // The result code says why: txInsufficientBalance (no XLM left for the fee), txBadAuth, txTooLate…
+    throw new Error(`The network refused the transaction (${sent.errorResult?.result.type ?? sent.status})`);
   }
   onSent?.(sent.hash);
   const done = await rpcServer.pollTransaction(sent.hash, { attempts: 40, sleepStrategy: () => 1500 });
