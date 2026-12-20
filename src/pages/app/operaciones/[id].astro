@@ -52,6 +52,8 @@ const steps = orderSteps(order, { fiat, asset });
 const isDirect = order.assetChain === 'tron' && order.assetRef === env.tron.usdtContract;
 const waitingPay = order.side === 'buy' && order.status === 'awaiting_payment';
 const waitingDeposit = order.side === 'sell' && order.status === 'awaiting_deposit';
+// A buy of an issued Stellar asset (USDC) only arrives if the account trusts it: warn before the transfer.
+const checkStellar = waitingPay && order.assetChain === 'stellar' && order.assetRef !== 'native';
 const account = waitingPay && order.fiatCurrency === 'ARS' ? await depositAccount() : null;
 const depositQr = waitingDeposit && order.depositAddress && !order.depositAddress.startsWith('dry-run') ? await QRCode.toDataURL(order.depositAddress, { margin: 1, width: 320 }) : null;
 const minutesLeft = Math.max(0, Math.round((order.expiresAt - Date.now()) / 60_000));
@@ -78,6 +80,20 @@ const live = !['completed', 'expired', 'cancelled'].includes(order.status);
 
     <div class="ap-split">
       <div class="ap-stack">
+        {
+          checkStellar && (
+            <div
+              class="ap-alert"
+              role="status"
+              aria-live="polite"
+              data-stellar-receive
+              data-address={order.walletAddress}
+              data-code={order.assetSymbol}
+              data-issuer={order.assetRef}
+              hidden
+            />
+          )
+        }
         {
           waitingPay && order.fiatCurrency === 'ARS' && (
             <section class="ap-card">
@@ -234,6 +250,14 @@ const live = !['completed', 'expired', 'cancelled'].includes(order.status);
     </div>
   </div>
   <script>
+    import { stellarReceiveCheck } from '@/scripts/stellar-receive';
+
+    // Buys to Stellar: only a warning shows, when the account cannot receive the asset yet.
+    const receive = document.querySelector<HTMLElement>('[data-stellar-receive]');
+    if (receive?.dataset.address && receive.dataset.code && receive.dataset.issuer) {
+      stellarReceiveCheck(receive, { quietWhenReady: true })(receive.dataset.address, { code: receive.dataset.code, issuer: receive.dataset.issuer });
+    }
+
     // Reload when the worker moves the order (polls every 8 s while it is still open).
     const root = document.querySelector<HTMLElement>('[data-order]');
     if (root?.dataset.live === 'true') {

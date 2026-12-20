@@ -1,8 +1,10 @@
 import { familyOf } from '@/lib/wallet-families';
+import { stellarReceiveCheck } from '@/scripts/stellar-receive';
 
 /*
  * Buy and sell forms: a live quote while typing, which side the amount is on (pesos or USDT), the
- * address hints for the chosen network, the refund field for routed sells, and the alias check.
+ * address hints for the chosen network, the refund field for routed sells, the alias check, and for
+ * buys to Stellar whether the account can receive the asset.
  * Everything here is a convenience: the server validates and quotes again when the form is sent.
  */
 
@@ -67,6 +69,17 @@ if (form) {
     }
   };
 
+  // Buys to Stellar: warn before paying when the account cannot receive the asset yet.
+  const receiveBox = form.querySelector<HTMLElement>('[data-stellar-receive]');
+  const walletField = form.querySelector<HTMLInputElement>('input[name="wallet"]');
+  const checkReceive = receiveBox ? stellarReceiveCheck(receiveBox) : null;
+  let receiveTimer: number | undefined;
+  const updateReceive = () => {
+    if (!checkReceive || !walletField) return;
+    const { chainKey, symbol, ref } = select?.selectedOptions[0]?.dataset ?? {};
+    checkReceive(walletField.value, chainKey === 'stellar' && symbol && ref && ref !== 'native' ? { code: symbol, issuer: ref } : null);
+  };
+
   const updateAsset = () => {
     const option = select?.selectedOptions[0];
     const direct = !option || option.dataset.direct === 'true';
@@ -92,6 +105,7 @@ if (form) {
     // Only the authorized wallets on this network are suggested.
     for (const opt of form.querySelectorAll<HTMLOptionElement>('#authorized-wallets option')) opt.disabled = opt.dataset.chain !== (option?.dataset.chainKey ?? 'tron');
     updateAmountSide();
+    updateReceive();
   };
 
   form.addEventListener('input', (event) => {
@@ -103,6 +117,10 @@ if (form) {
     if (target.matches('input[name="amount"], input[name="amountIn"], select[name="asset"]')) {
       window.clearTimeout(timer);
       timer = window.setTimeout(updateQuote, target.matches('input[name="amount"]') ? 400 : 0);
+    }
+    if (target === walletField) {
+      window.clearTimeout(receiveTimer);
+      receiveTimer = window.setTimeout(updateReceive, 400);
     }
   });
   select?.addEventListener('change', updateAsset);
