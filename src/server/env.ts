@@ -100,6 +100,14 @@ const schema = z.object({
   COSMOS_WALLET_API_URL: z.url().optional(),
   COSMOS_WALLET_KEY_ENV: z.enum(['prod', 'dev']).default('prod'),
 
+  // Automatic sells (contracts/auto-sell) on Stellar mainnet: the deployed contract and a Soroban
+  // RPC that answers browsers (CORS). The customer's and the operator's pages call the contract from
+  // the browser, signed by their own wallet; without both values the pages stay off. STELLAR_NETWORK
+  // is 'testnet' only to try the pages against the testnet contract.
+  STELLAR_NETWORK: z.enum(['public', 'testnet']).default('public'),
+  AUTO_SELL_CONTRACT_ID: optional.pipe(z.string().regex(/^C[A-Z2-7]{55}$/, 'a Stellar contract id').optional()),
+  STELLAR_RPC_URL: z.url().optional(),
+
   // Live USDT/ARS quotes from Argentine exchanges: { [exchange]: { ask, bid, time } }. Read only;
   // without it no price can be quoted.
   MARKET_RATE_URL: z.url().optional(),
@@ -136,6 +144,7 @@ export const env = {
   fiatRailConfigured: Boolean(raw.FIAT_RAIL_API_URL && raw.FIAT_RAIL_API_KEY),
   kycProviderName: raw.KYC_PROVIDER_NAME ?? 'proveedor de identidad',
   idCheckEnabled: Boolean(raw.KYC_API_URL && raw.KYC_API_KEY && raw.KYC_API_KEY_HEADER && raw.KYC_WORKFLOW_ID),
+  autoSellEnabled: Boolean(raw.AUTO_SELL_CONTRACT_ID && raw.STELLAR_RPC_URL),
   walletAuthEnabled: Boolean(raw.COSMOS_WALLET_APP_ID && walletAuthApi),
   walletAuthApi: walletAuthApi ?? '',
   gatewayUrl: trimSlash(raw.COSMOS_GATEWAY_URL),

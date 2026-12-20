@@ -1,0 +1,203 @@
+---
+import Alert from '@/components/app/Alert.astro';
+import AppLayout from '@/layouts/AppLayout.astro';
+import { ownerPhrase, verifyLinkText } from '@/lib/account';
+import { explorerContract, MAX_COUNT, PERIODS } from '@/lib/auto-sell';
+import { isStellarAccountId } from '@/lib/stellar-account';
+import { allow } from '@/server/auth';
+import { maskAccount } from '@/server/domain/argentina';
+import { UserError, userMessage } from '@/server/domain/errors';
+import { resolveArsPayout } from '@/server/domain/payouts';
+import { field, json } from '@/server/http';
+import { autoSellTarget, readPlan } from '@/server/integrations/auto-sell';
+import { listUserAutoSells, recordAutoSell } from '@/server/repos/auto-sell';
+import { audit } from '@/server/repos/payments';
+import { canOperate } from '@/server/repos/users';
+
+export const prerender = false;
+
+/*
+ * The customer's automatic sell. The page's script signs create_plan, renew and cancel in the
+ * customer's own Stellar wallet; this server only checks the bank account the pesos go to and
+ * records which customer a plan belongs to (the plan itself lives in the contract).
+ */
+const user = Astro.locals.user!;
+const ready = canOperate(user);
+const target = autoSellTarget();
+
+const payoutLabel = (p: { alias: string | null; cbu: string }) => p.alias ?? maskAccount(p.cbu);
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = field(form, 'action');
+  if (!target || !ready) return json({ error: 'La venta automática no está disponible para esta cuenta.' }, 403);
+  if (!allow(`auto-sell:${user.id}`, 30, 60 * 60_000)) return json({ error: 'Hiciste muchos cambios seguidos. Esperá un rato.' }, 429);
+  try {
+    // Checked before the customer signs, so a plan never starts without a valid bank account.
+    if (action === 'payout') {
+      const payout = await resolveArsPayout(user, field(form, 'payout'));
+      return json({ label: payoutLabel(payout), holder: payout.holder });
+    }
+    if (action === 'record') {
+      const planId = Number(field(form, 'planId'));
+      const owner = field(form, 'owner');
+      const tx = field(form, 'tx');
+      if (!Number.isSafeInteger(planId) || planId < 0 || !isStellarAccountId(owner) || !/^[0-9a-f]{64}$/.test(tx)) {
+        return json({ error: 'Datos de la venta automática inválidos.' }, 400);
+      }
+      const plan = await readPlan(planId);
+      if (plan.owner !== owner) return json({ error: 'Esa venta automática es de otra cuenta de Stellar.' }, 400);
+      const payout = await resolveArsPayout(user, field(form, 'payout'));
+      recordAutoSell({ planId, userId: user.id, owner, payoutCbu: payout.cbu, payoutAlias: payout.alias, payoutHolder: payout.holder, payoutTaxId: payout.taxId, createdTx: tx });
+      audit(user.id, 'auto_sell.created', String(planId), { owner, tx });
+      return json({ label: payoutLabel(payout) });
+    }
+    return json({ error: 'Acción desconocida.' }, 400);
+  } catch (e) {
+    if (!(e instanceof UserError)) console.error('[auto-sell] request failed', e);
+    return json({ error: userMessage(e) }, e instanceof UserError ? 400 : 502);
+  }
+}
+
+// Which bank account each of the customer's plans pays to, keyed by plan id, for the script.
+const payouts = Object.fromEntries(listUserAutoSells(user.id).map((r) => [r.planId, payoutLabel({ alias: r.payoutAlias, cbu: r.payoutCbu })]));
+---
+
+<AppLayout title="Venta automática" current="/app/venta-automatica">
+  <div class="ap-stack">
+    <div class="ap-head">
+      <div>
+        <h1>Venta automática</h1>
+        <p>
+          Elegí cuántos USDC vender cada semana o cada mes. En cada fecha Rampear toma ese monto de tu cuenta de Stellar y te transfiere los pesos a tu
+          cuenta bancaria. Los USDC quedan en tu cuenta hasta cada venta y podés cancelar cuando quieras.
+        </p>
+      </div>
+    </div>
+    {
+      !target ? (
+        <Alert tone="info">La venta automática todavía no está disponible.</Alert>
+      ) : (
+        <div class="ap-split" data-auto-sell data-network={target.network} data-rpc={target.rpcUrl} data-contract={target.contractId} data-payouts={JSON.stringify(payouts)}>
+          <div class="ap-stack">
+            <section class="ap-card">
+              <div class="ap-card__head">
+                <h3>Tu cuenta de Stellar</h3>
+                <button class="btn btn--secondary btn--sm" type="button" data-as-connect>
+                  Conectar wallet de Stellar
+                </button>
+              </div>
+              <p class="muted">Tu wallet firma cada paso. Rampear nunca tiene tus claves ni tus USDC hasta cada venta.</p>
+              <div class="as-choices" data-as-choices hidden />
+              <p data-as-status role="status" aria-live="polite" hidden />
+              <p class="as-tx" data-as-tx hidden>
+                <a target="_blank" rel="noopener" data-as-tx-link>Ver la transacción en stellar.expert</a>
+              </p>
+              <dl class="ap-kv" data-as-account hidden>
+                <dt>Wallet</dt>
+                <dd data-as-wallet />
+                <dt>Dirección</dt>
+                <dd class="mono" data-as-address />
+              </dl>
+            </section>
+
+            <section class="ap-card" data-as-plan hidden>
+              <h3>Tu venta automática</h3>
+              <dl class="ap-kv">
+                <dt>Vendés</dt>
+                <dd data-as-amount />
+                <dt>Próxima venta</dt>
+                <dd data-as-next />
+                <dt>Ventas que quedan</dt>
+                <dd data-as-remaining />
+                <dt>Pesos a</dt>
+                <dd data-as-payout />
+              </dl>
+              <div class="ap-actions">
+                <button class="btn btn--secondary" type="button" data-as-renew>Renovar autorización</button>
+                <button class="btn btn--secondary" type="button" data-as-cancel>Cancelar venta automática</button>
+              </div>
+              <small class="muted">
+                Renovar vuelve a autorizar lo que queda: Stellar mantiene una autorización hasta unos seis meses.
+              </small>
+            </section>
+
+            {
+              ready ? (
+                <form class="ap-card ap-form" data-as-create hidden novalidate>
+                  <h3>Activar venta automática</h3>
+                  <label class="field">
+                    Vendés por vez (USDC)
+                    <input name="amount" inputmode="decimal" autocomplete="off" required placeholder="10" />
+                  </label>
+                  <div class="ap-row">
+                    <label class="field">
+                      Frecuencia
+                      <select name="period">
+                        {PERIODS.map((p) => (
+                          <option value={p.id}>{p.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label class="field">
+                      Cantidad de ventas
+                      <input name="count" inputmode="numeric" autocomplete="off" required value="4" />
+                      <small>De 1 a {MAX_COUNT}.</small>
+                    </label>
+                  </div>
+                  <label class="field">
+                    Cuenta de destino (alias, CBU o CVU)
+                    <input name="payout" autocomplete="off" spellcheck="false" required placeholder="tu.alias.banco" />
+                    <small>Tiene que estar {ownerPhrase(user)}.</small>
+                  </label>
+                  <p class="muted">
+                    La primera venta es hoy. Tu wallet firma una sola vez: el plan y la autorización para tomar el total, que se queda en tu cuenta hasta
+                    cada venta.
+                  </p>
+                  <button class="btn btn--primary" type="submit">Activar y firmar</button>
+                </form>
+              ) : (
+                <div data-as-create hidden>
+                  <Alert tone="warn">
+                    Para activar una venta automática, primero <a href="/app/identidad">{verifyLinkText(user)}</a>.
+                  </Alert>
+                </div>
+              )
+            }
+          </div>
+
+          <aside class="ap-card">
+            <h3>Cómo funciona</h3>
+            <ol class="as-steps">
+              <li>Conectás tu wallet de Stellar y elegís monto, frecuencia y cantidad de ventas.</li>
+              <li>Firmás una vez. El contrato guarda el plan y la autorización por el total.</li>
+              <li>En cada fecha Rampear toma ese monto, nunca antes ni más veces, y te paga los pesos.</li>
+              <li>Cancelás cuando quieras desde acá: la autorización se revoca en el mismo paso.</li>
+            </ol>
+            <p class="muted">
+              Contrato en Stellar: <a href={explorerContract(target.contractId, target.network)} target="_blank" rel="noopener" class="mono">{target.contractId.slice(0, 8)}…{target.contractId.slice(-6)}</a>
+            </p>
+          </aside>
+        </div>
+      )
+    }
+  </div>
+  <script>
+    import '@/scripts/auto-sell';
+  </script>
+</AppLayout>
+
+<style>
+  .as-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+  }
+  .as-steps {
+    display: grid;
+    gap: var(--s-3);
+    margin: 0 0 var(--s-4);
+    padding-left: 1.2em;
+    color: var(--muted);
+  }
+</style>

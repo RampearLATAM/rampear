@@ -1,0 +1,211 @@
+---
+import Alert from '@/components/app/Alert.astro';
+import AppLayout from '@/layouts/AppLayout.astro';
+import { formatDate } from '@/lib/order-view';
+import { explorerContract, explorerTx, formatUsdc, isDue, periodLabel, type AutoSellPlan } from '@/lib/auto-sell';
+import { isStellarAccountId } from '@/lib/stellar-account';
+import { maskAccount } from '@/server/domain/argentina';
+import { field, json } from '@/server/http';
+import { autoSellTarget, readContractAccounts, readPlan } from '@/server/integrations/auto-sell';
+import { findAutoSell, listAutoSells } from '@/server/repos/auto-sell';
+import { audit } from '@/server/repos/payments';
+
+export const prerender = false;
+
+/*
+ * The operator's automatic sells. The page's script signs `collect` (one period's USDC into the
+ * treasury, once it is due) and `set_treasury` in the contract admin's own Stellar wallet; the
+ * operator then pays the pesos to the account shown. This server reads the plans from the contract
+ * and keeps an audit line of each signed step.
+ */
+const actor = Astro.locals.user!;
+const target = autoSellTarget();
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = field(form, 'action');
+  const tx = field(form, 'tx');
+  if (!/^[0-9a-f]{64}$/.test(tx)) return json({ error: 'Transacción inválida.' }, 400);
+  if (action === 'collected') {
+    const planId = Number(field(form, 'planId'));
+    const record = Number.isSafeInteger(planId) ? findAutoSell(planId) : undefined;
+    if (!record) return json({ error: 'Venta automática desconocida.' }, 404);
+    audit(actor.id, 'auto_sell.collected', String(planId), { tx, amount: field(form, 'amount') });
+    return json({ ok: true });
+  }
+  if (action === 'treasury') {
+    const address = field(form, 'address');
+    if (!isStellarAccountId(address)) return json({ error: 'Dirección inválida.' }, 400);
+    audit(actor.id, 'auto_sell.treasury', address, { tx });
+    return json({ ok: true });
+  }
+  return json({ error: 'Acción desconocida.' }, 400);
+}
+
+interface Listed {
+  planId: number;
+  customer: string;
+  owner: string;
+  payout: string;
+  holder: string;
+  createdTx: string;
+  createdAt: number;
+  plan: AutoSellPlan | null;
+}
+
+let accounts: { admin: string; treasury: string } | null = null;
+let rows: Listed[] = [];
+let readError = false;
+if (target) {
+  const records = listAutoSells();
+  const [found, ...plans] = await Promise.allSettled([readContractAccounts(), ...records.map((r) => readPlan(r.planId))]);
+  accounts = found.status === 'fulfilled' ? found.value : null;
+  readError = found.status === 'rejected' || plans.some((p) => p.status === 'rejected');
+  rows = records.map((r, i) => ({
+    planId: r.planId,
+    customer: r.userName ?? r.userEmail,
+    owner: r.owner,
+    payout: r.payoutAlias ?? maskAccount(r.payoutCbu),
+    holder: r.payoutHolder,
+    createdTx: r.createdTx,
+    createdAt: r.createdAt,
+    plan: plans[i]?.status === 'fulfilled' ? plans[i].value : null,
+  }));
+}
+const nowSeconds = Math.floor(Date.now() / 1000);
+const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-6)}`;
+const stateOf = (plan: AutoSellPlan | null) =>
+  !plan ? 'Sin leer' : !plan.active ? (plan.remaining === 0 ? 'Terminada' : 'Cancelada') : isDue(plan, nowSeconds) ? 'Para cobrar' : 'Activa';
+---
+
+<AppLayout title="Ventas automáticas" area="admin" current="/admin/ventas-automaticas" wide>
+  <div class="ap-head">
+    <div>
+      <h1>Ventas automáticas</h1>
+      <p>
+        Planes de los clientes en el contrato de Stellar. Cuando uno está para cobrar, firmá el cobro con la wallet del operador del contrato y pagá
+        los pesos a la cuenta del cliente.
+      </p>
+    </div>
+  </div>
+  {
+    !target ? (
+      <Alert tone="info">Faltan AUTO_SELL_CONTRACT_ID y STELLAR_RPC_URL en el entorno.</Alert>
+    ) : (
+      <div class="ap-stack" data-auto-sell-admin data-network={target.network} data-rpc={target.rpcUrl} data-contract={target.contractId} data-admin={accounts?.admin ?? ''}>
+        {readError && <Alert tone="warn">No pudimos leer todo del contrato ahora. Recargá en un rato.</Alert>}
+        <div class="ap-split">
+          <section class="ap-card">
+            <div class="ap-card__head">
+              <h3>Wallet del operador</h3>
+              <button class="btn btn--secondary btn--sm" type="button" data-asa-connect>
+                Conectar wallet de Stellar
+              </button>
+            </div>
+            <dl class="ap-kv">
+              <dt>Contrato</dt>
+              <dd class="mono">
+                <a href={explorerContract(target.contractId, target.network)} target="_blank" rel="noopener">{target.contractId}</a>
+              </dd>
+              <dt>Operador</dt>
+              <dd class="mono">{accounts?.admin ?? '…'}</dd>
+              <dt>Conectada</dt>
+              <dd class="mono" data-asa-address>Ninguna</dd>
+            </dl>
+            <div class="asa-choices" data-asa-choices hidden />
+            <p data-asa-status role="status" aria-live="polite" hidden />
+            <p data-asa-tx hidden>
+              <a target="_blank" rel="noopener" data-asa-tx-link>Ver la transacción en stellar.expert</a>
+            </p>
+          </section>
+
+          <form class="ap-card ap-form" data-asa-treasury novalidate>
+            <h3>Tesorería</h3>
+            <p class="muted">La cuenta de Stellar que recibe los USDC de cada cobro.</p>
+            <label class="field">
+              Cuenta de tesorería
+              <input name="address" class="mono" autocomplete="off" spellcheck="false" required value={accounts?.treasury ?? ''} />
+            </label>
+            <button class="btn btn--secondary" type="submit">Guardar en el contrato</button>
+          </form>
+        </div>
+
+        <section class="ap-card ap-card--flush">
+          {
+            rows.length === 0 ? (
+              <p class="ap-empty">Todavía no hay ventas automáticas.</p>
+            ) : (
+              <div class="ap-scroll">
+                <table class="ap-table">
+                  <thead>
+                    <tr>
+                      <th>Plan</th>
+                      <th>Cliente</th>
+                      <th>Cuenta de Stellar</th>
+                      <th class="r">Monto</th>
+                      <th>Próxima</th>
+                      <th class="r">Quedan</th>
+                      <th>Estado</th>
+                      <th>Pesos a</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr data-asa-row={r.planId}>
+                        <td>
+                          <a href={explorerTx(r.createdTx, target.network)} target="_blank" rel="noopener">
+                            #{r.planId}
+                          </a>
+                          <br />
+                          <small class="muted">{formatDate(r.createdAt)}</small>
+                        </td>
+                        <td>{r.customer}</td>
+                        <td class="mono" title={r.owner}>
+                          {short(r.owner)}
+                        </td>
+                        <td class="r">{r.plan ? `${formatUsdc(r.plan.amount)} USDC ${periodLabel(r.plan.period)}` : '…'}</td>
+                        <td>{r.plan?.active ? new Date(r.plan.nextAt * 1000).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '–'}</td>
+                        <td class="r" data-asa-remaining>{r.plan?.remaining ?? '…'}</td>
+                        <td data-asa-state>{stateOf(r.plan)}</td>
+                        <td>
+                          {r.payout}
+                          <br />
+                          <small class="muted">{r.holder}</small>
+                        </td>
+                        <td class="r">
+                          {r.plan && isDue(r.plan, nowSeconds) && (
+                            <button
+                              class="btn btn--primary btn--sm"
+                              type="button"
+                              data-asa-collect={r.planId}
+                              data-amount={formatUsdc(r.plan.amount)}
+                              data-payout={`${r.payout} (${r.holder})`}
+                            >
+                              Cobrar
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
+          }
+        </section>
+      </div>
+    )
+  }
+  <script>
+    import '@/scripts/auto-sell-admin';
+  </script>
+</AppLayout>
+
+<style>
+  .asa-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+  }
+</style>
