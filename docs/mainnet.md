@@ -42,11 +42,12 @@ plan's total until ledger `approval_until`. It returns the plan id. Each custome
 
 **Where.** Screen **Venta automática** (`/app/venta-automatica`), form "Activar venta automática",
 button **Activar y firmar**
-([`src/pages/app/venta-automatica.astro#L127`](../src/pages/app/venta-automatica.astro#L127)).
+([`src/pages/app/venta-automatica.astro#L141`](../src/pages/app/venta-automatica.astro#L141)).
 
-**Called from.** [`src/scripts/auto-sell.ts#L132-L142`](../src/scripts/auto-sell.ts#L132-L142).
-Before the customer signs, the server checks that the bank account is in their name. Afterwards it
-records which customer owns the plan id.
+**Called from.** [`src/scripts/auto-sell.ts#L138-L148`](../src/scripts/auto-sell.ts#L138-L148).
+Before the customer signs, the server checks that the bank account is in their name. The wallet
+also signs a challenge that is never sent to the network, which proves the Stellar account is the
+customer's. Afterwards, with that proof, the server records which customer owns the plan id.
 
 ### 2. `renew(plan_id, approval_until)`
 
@@ -55,9 +56,9 @@ sells remaining). A Stellar approval lasts about six months at most. Only the pl
 it.
 
 **Where.** Screen **Venta automática**, card "Tu venta automática", button **Renovar autorización**
-([`src/pages/app/venta-automatica.astro#L117`](../src/pages/app/venta-automatica.astro#L117)).
+([`src/pages/app/venta-automatica.astro#L131`](../src/pages/app/venta-automatica.astro#L131)).
 
-**Called from.** [`src/scripts/auto-sell.ts#L161`](../src/scripts/auto-sell.ts#L161).
+**Called from.** [`src/scripts/auto-sell.ts#L167`](../src/scripts/auto-sell.ts#L167).
 
 ### 3. `collect(plan_id) -> i128`
 
@@ -89,9 +90,9 @@ the plan's owner can sign it, at any time.
 
 **Where.** Screen **Venta automática**, card "Tu venta automática", button **Cancelar venta
 automática**
-([`src/pages/app/venta-automatica.astro#L118`](../src/pages/app/venta-automatica.astro#L118)).
+([`src/pages/app/venta-automatica.astro#L132`](../src/pages/app/venta-automatica.astro#L132)).
 
-**Called from.** [`src/scripts/auto-sell.ts#L175`](../src/scripts/auto-sell.ts#L175).
+**Called from.** [`src/scripts/auto-sell.ts#L181`](../src/scripts/auto-sell.ts#L181).
 
 ## Mainnet transactions
 
