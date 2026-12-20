@@ -59,6 +59,8 @@ function setUp(root: HTMLElement): void {
   async function step(work: (signer: ConnectedWallet) => Promise<void>): Promise<void> {
     if (busy) return;
     if (!wallet) return say('Primero conectá la wallet del operador.', 'warn');
+    // Only the contract admin can sign these: another account's transaction fails on the ledger and still pays its fee.
+    if (admin && wallet.address !== admin) return say(`Conectá la wallet del operador del contrato (${admin.slice(0, 5)}…${admin.slice(-5)}): solo esa puede firmar.`, 'warn');
     busy = true;
     root.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = true));
     try {
